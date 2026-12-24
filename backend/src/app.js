@@ -5,6 +5,9 @@ import morgan from "morgan";
 import cookieParser from "cookie-parser";
 
 import env from "./config/env.js";
+import router from "./routes/index.js";
+import notFound from "./middlewares/notFound.middleware.js";
+import errorHandler from "./middlewares/error.middleware.js";
 
 const app = express();
 
@@ -34,13 +37,13 @@ app.use(express.urlencoded({
 // cookie parsing
 app.use(cookieParser());
 
-// Health check
-app.get("/api/v1/health", (req, res) => {
-    res.status(200).json({
-        success: true,
-        message: "College Resource Management API is running",
-        environment: env.NODE_ENV
-    });
-});
+// All routes
+app.use("/api/v1", router);
+
+// Handle nonexisted routes
+app.use(notFound);
+
+// Global error handler
+app.use(errorHandler);
 
 export default app;
