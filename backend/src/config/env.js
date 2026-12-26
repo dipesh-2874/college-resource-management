@@ -9,7 +9,8 @@ const envSchema = z.object({
         "production",
         "test"
     ]),
-    CLIENT_URL: z.url()
+    CLIENT_URL: z.url(),
+    DATABASE_URL: z.url()
 });
 
 const env = envSchema.parse(process.env);
