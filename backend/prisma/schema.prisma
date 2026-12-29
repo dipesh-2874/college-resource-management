@@ -1,0 +1,392 @@
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  moduleFormat           = "esm"
+  generatedFileExtension = "ts"
+  importFileExtension    = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------- ENUMS ----------------
+
+enum UserRole {
+  STUDENT
+  ADMIN
+}
+
+enum VerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ResourceCondition {
+  NEW
+  LIKE_NEW
+  GOOD
+  FAIR
+}
+
+enum ListingType {
+  BORROW
+  RENT
+  BOTH
+  BOOKING
+}
+
+enum ResourceStatus {
+  AVAILABLE
+  UNAVAILABLE
+  ARCHIVED
+}
+
+enum RequestType {
+  BORROW
+  RENT
+}
+
+enum BorrowRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum LoanStatus {
+  ACTIVE
+  RETURNED
+  OVERDUE
+  LOST
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+enum ReportStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+// ---------------- COLLEGE ----------------
+
+model College {
+  id   String @id @default(uuid()) @db.Uuid
+  name String
+  code String @unique
+
+  users User[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ---------------- USER ----------------
+
+model User {
+  id        String @id @default(uuid()) @db.Uuid
+  collegeId String @db.Uuid
+
+  name         String
+  email        String @unique
+  passwordHash String
+
+  studentNumber      String?
+  role               UserRole           @default(STUDENT)
+  verificationStatus VerificationStatus @default(PENDING)
+
+  avatar   String?
+  isActive Boolean @default(true)
+
+  college College @relation(fields: [collegeId], references: [id], onDelete: Restrict)
+
+  verificationRequests  VerificationRequest[]
+  reviewedVerifications VerificationRequest[] @relation("VerificationReviewer")
+
+  resources Resource[] @relation("ResourceOwner")
+
+  borrowRequests BorrowRequest[] @relation("Borrower")
+
+  loansBorrowed Loan[] @relation("LoanBorrower")
+  loansOwned    Loan[] @relation("LoanOwner")
+
+  bookings Booking[]
+
+  reviewsGiven    Review[] @relation("ReviewAuthor")
+  reviewsReceived Review[] @relation("ReviewRecipient")
+
+  notifications Notification[]
+
+  reportsFiled Report[] @relation("ReportAuthor")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([collegeId, studentNumber])
+  @@index([collegeId])
+  @@index([verificationStatus])
+}
+
+// ---------------- VERIFICATION ----------------
+
+model VerificationRequest {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+
+  studentNumber String
+  documentUrl   String?
+
+  status VerificationStatus @default(PENDING)
+
+  rejectionReason String?
+
+  reviewedById String?   @db.Uuid
+  reviewedAt   DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  reviewedBy User? @relation("VerificationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, status])
+}
+
+// ---------------- CATEGORY ----------------
+
+model Category {
+  id String @id @default(uuid()) @db.Uuid
+
+  name        String  @unique
+  slug        String  @unique
+  description String?
+
+  resources Resource[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ---------------- RESOURCE ----------------
+
+model Resource {
+  id String @id @default(uuid()) @db.Uuid
+
+  ownerId    String @db.Uuid
+  categoryId String @db.Uuid
+
+  title       String
+  description String
+
+  condition   ResourceCondition @default(GOOD)
+  listingType ListingType
+  status      ResourceStatus    @default(AVAILABLE)
+
+  rentalPricePerDay Decimal? @db.Decimal(10, 2)
+  securityDeposit   Decimal? @db.Decimal(10, 2)
+
+  owner User @relation("ResourceOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  images         ResourceImage[]
+  borrowRequests BorrowRequest[]
+  loans          Loan[]
+  bookings       Booking[]
+  reports        Report[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([ownerId])
+  @@index([categoryId])
+  @@index([status, listingType])
+  @@index([createdAt])
+}
+
+// ---------------- RESOURCE IMAGES ----------------
+
+model ResourceImage {
+  id String @id @default(uuid()) @db.Uuid
+
+  resourceId String @db.Uuid
+
+  imageUrl  String
+  publicId  String?
+  sortOrder Int     @default(0)
+
+  resource Resource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([resourceId])
+}
+
+// ---------------- BORROW REQUEST ----------------
+
+model BorrowRequest {
+  id String @id @default(uuid()) @db.Uuid
+
+  requesterId String @db.Uuid
+  resourceId  String @db.Uuid
+
+  requestType RequestType
+  status      BorrowRequestStatus @default(PENDING)
+
+  startDate DateTime
+  endDate   DateTime
+
+  message         String?
+  rejectionReason String?
+
+  reviewedAt DateTime?
+
+  requester User @relation("Borrower", fields: [requesterId], references: [id], onDelete: Restrict)
+
+  resource Resource @relation(fields: [resourceId], references: [id], onDelete: Restrict)
+
+  loan Loan?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([requesterId, status])
+  @@index([resourceId, status])
+  @@index([createdAt])
+}
+
+// ---------------- LOAN ----------------
+
+model Loan {
+  id String @id @default(uuid()) @db.Uuid
+
+  borrowRequestId String @unique @db.Uuid
+  resourceId      String @db.Uuid
+
+  borrowerId String @db.Uuid
+  ownerId    String @db.Uuid
+
+  status LoanStatus @default(ACTIVE)
+
+  startDate  DateTime
+  dueDate    DateTime
+  returnedAt DateTime?
+
+  borrowRequest BorrowRequest @relation(fields: [borrowRequestId], references: [id], onDelete: Restrict)
+
+  resource Resource @relation(fields: [resourceId], references: [id], onDelete: Restrict)
+
+  borrower User @relation("LoanBorrower", fields: [borrowerId], references: [id], onDelete: Restrict)
+
+  owner User @relation("LoanOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+
+  reviews Review[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([borrowerId, status])
+  @@index([ownerId, status])
+  @@index([resourceId, status])
+  @@index([dueDate, status])
+}
+
+// ---------------- BOOKING ----------------
+
+model Booking {
+  id String @id @default(uuid()) @db.Uuid
+
+  userId     String @db.Uuid
+  resourceId String @db.Uuid
+
+  startAt DateTime
+  endAt   DateTime
+
+  status BookingStatus @default(PENDING)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  resource Resource @relation(fields: [resourceId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, status])
+  @@index([resourceId, startAt, endAt])
+}
+
+// ---------------- REVIEW ----------------
+
+model Review {
+  id String @id @default(uuid()) @db.Uuid
+
+  loanId     String @db.Uuid
+  reviewerId String @db.Uuid
+  revieweeId String @db.Uuid
+
+  rating  Int
+  comment String?
+
+  loan Loan @relation(fields: [loanId], references: [id], onDelete: Restrict)
+
+  reviewer User @relation("ReviewAuthor", fields: [reviewerId], references: [id], onDelete: Restrict)
+
+  reviewee User @relation("ReviewRecipient", fields: [revieweeId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+
+  @@unique([loanId, reviewerId])
+  @@index([revieweeId])
+}
+
+// ---------------- NOTIFICATION ----------------
+
+model Notification {
+  id String @id @default(uuid()) @db.Uuid
+
+  userId String @db.Uuid
+
+  title   String
+  message String
+
+  readAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, readAt, createdAt])
+}
+
+// ---------------- REPORT ----------------
+
+model Report {
+  id String @id @default(uuid()) @db.Uuid
+
+  reporterId String @db.Uuid
+
+  resourceId String?   @db.Uuid
+  resource   Resource? @relation(fields: [resourceId], references: [id], onDelete: SetNull)
+
+  reason      String
+  description String
+
+  status ReportStatus @default(OPEN)
+
+  reporter User @relation("ReportAuthor", fields: [reporterId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@index([reporterId])
+}
