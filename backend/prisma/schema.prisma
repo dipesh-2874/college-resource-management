@@ -95,17 +95,29 @@ model User {
   id        String @id @default(uuid()) @db.Uuid
   collegeId String @db.Uuid
 
-  name         String
-  email        String @unique
-  passwordHash String
+  // Personal information
+  name   String
+  email  String  @unique
+  avatar String?
 
-  studentNumber      String?
-  role               UserRole           @default(STUDENT)
-  verificationStatus VerificationStatus @default(PENDING)
+  // Authentication
+  googleId        String?   @unique
+  passwordHash    String?
+  emailVerifiedAt DateTime?
 
-  avatar   String?
-  isActive Boolean @default(true)
+  // Information extracted from college email
+  emailInitials  String?
+  graduationYear Int?
+  department     String?
+  studentNumber  String?
 
+  // Account status
+  role                    UserRole           @default(STUDENT)
+  verificationStatus      VerificationStatus @default(PENDING)
+  registrationCompletedAt DateTime?
+  isActive                Boolean            @default(true)
+
+  // Relations
   college College @relation(fields: [collegeId], references: [id], onDelete: Restrict)
 
   verificationRequests  VerificationRequest[]
@@ -127,12 +139,34 @@ model User {
 
   reportsFiled Report[] @relation("ReportAuthor")
 
+  refreshTokens RefreshToken[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@unique([collegeId, studentNumber])
   @@index([collegeId])
   @@index([verificationStatus])
+  @@index([graduationYear])
+  @@index([department])
+}
+
+// ---------------- REFRESH TOKEN --------------
+
+model RefreshToken {
+  id        String @id @default(uuid()) @db.Uuid
+  tokenHash String @unique
+
+  userId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  expiresAt DateTime
+  revokedAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 // ---------------- VERIFICATION ----------------

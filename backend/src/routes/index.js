@@ -2,7 +2,11 @@ import { Router } from "express";
 import env from "../config/env.js";
 import prisma from "../config/prisma.js";
 
+import authRoutes from "./auth.routes.js";
+
 const router = Router();
+
+router.get("/auth", authRoutes);
 
 router.get("/health", (req, res) => {
     res.status(200).json({
